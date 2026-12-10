@@ -1,8 +1,10 @@
-import { getPool } from '@/lib/data';
+import { getPool, getWeekGames } from '@/lib/data';
 import { getSession } from '@/lib/session';
-import { statusOf, sortForGrid, groupByStatus, weeksSurvived, STATUS_META } from '@/lib/survivor';
+import { statusOf, sortForGrid, groupByStatus, weeksSurvived } from '@/lib/survivor';
 import { TEAMS } from '@/lib/nfl';
-import { isLocked, deadlineLabel } from '@/lib/schedule';
+import { deadlineLabel } from '@/lib/schedule';
+
+export const dynamic = 'force-dynamic';
 
 const cityOf = (code: string) => TEAMS.find(t => t.code === code)?.city ?? code;
 
@@ -10,12 +12,11 @@ export default async function StandingsPage() {
   const session = await getSession();
   const { settings, players, week } = await getPool();
   const viewer = players.find(p => p.id === session?.playerId);
-  // Only Chad can view the current week's picks before the deadline.
-  // Resolve identity from the signed session's player ID and the database.
+  // Resolve commissioner access from the signed session and database.
   const isChad = viewer?.name === 'Chad Mezoian' && viewer.is_commissioner;
-  const revealed = isLocked(week) || isChad;
-  const lastVisible = revealed ? settings.current_week : settings.current_week - 1;
-  const weeks = Array.from({ length: Math.max(lastVisible, 0) }, (_, i) => i + 1);
+  const weeks = Array.from({ length: settings.current_week }, (_, i) => i + 1);
+  const gamesByWeek = await Promise.all(weeks.map(w => getWeekGames(w)));
+  const now = Date.now();
   const rows = sortForGrid(players);
   const g = groupByStatus(players);
   // groupByStatus folds one-loss players into "alive" — true by the rules, but
@@ -42,20 +43,20 @@ export default async function StandingsPage() {
         ))}
       </div>
 
-      {isChad && !isLocked(week) && (
+      {isChad && (
         <div className="card elev-sm" style={{ marginBottom: 16, borderColor: 'var(--color-accent-300)' }}>
           <span className="card-kicker">Commissioner preview</span>
           <p className="card-body" style={{ margin: 0 }}>
-            You can see Week {settings.current_week} picks early. They remain hidden from everyone else until {deadlineLabel(week).toLowerCase()}.
+            You can see Week {settings.current_week} picks early. Other players can see their own picks; all other selections stay hidden until kickoff.
           </p>
         </div>
       )}
 
-      {!revealed && (
+      {!isChad && (
         <div className="card elev-sm" style={{ marginBottom: 16, borderColor: 'var(--color-accent-300)' }}>
-          <span className="card-kicker">Week {settings.current_week} is hidden</span>
+          <span className="card-kicker">Week {settings.current_week} pick visibility</span>
           <p className="card-body" style={{ margin: 0 }}>
-            This week's picks stay sealed until the deadline. {deadlineLabel(week)}.
+            Other players' picks are revealed at their scheduled kickoff. Refresh to see updates. {deadlineLabel(week)}.
           </p>
         </div>
       )}
@@ -85,6 +86,13 @@ export default async function StandingsPage() {
                   {weeks.map(w => {
                     const pick = p.picks.find(x => x.week === w);
                     if (!pick) return <td key={w} className="c-none" />;
+                    const game = gamesByWeek[w - 1]?.find(
+                      g => g.home === pick.team || g.away === pick.team
+                    ) as ({ kickoff?: string | null } | undefined);
+                    const kickoffPassed = Boolean(game?.kickoff && now >= Date.parse(game.kickoff));
+                    const canSeePick = isChad || p.id === viewer?.id ||
+                      pick.result === 'won' || pick.result === 'lost' || kickoffPassed;
+                    if (!canSeePick) return <td key={w} className="c-none" aria-label="Hidden pick">🔒</td>;
                     const cls = pick.result === 'won' ? 'c-win' : pick.result === 'lost' ? 'c-loss' : 'c-pend';
                     return (
                       <td key={w} className={cls}>
@@ -105,6 +113,7 @@ export default async function StandingsPage() {
         <span className="row" style={{ gap: 6 }}><i className="c-win" style={{ width: 16, height: 16, borderRadius: 5, display: 'inline-block' }} /> Won</span>
         <span className="row" style={{ gap: 6 }}><i className="c-loss" style={{ width: 16, height: 16, borderRadius: 5, display: 'inline-block' }} /> Lost</span>
         <span className="row" style={{ gap: 6 }}><i className="c-pend" style={{ width: 16, height: 16, borderRadius: 5, display: 'inline-block' }} /> Pending</span>
+        <span>🔒 Hidden until kickoff</span>
       </div>
     </div>
   );
