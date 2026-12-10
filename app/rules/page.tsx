@@ -7,6 +7,7 @@ export default async function RulesPage() {
     ['One team a week', 'Pick one team you think wins. Win and you move on; lose and you use a life.'],
     ['A team is single-use', `Once you pick a team you can never pick it again — win or lose. Thirty-two teams, ${s.total_weeks} weeks.`],
     ['The deadline is noon CT', "Picks close at noon Central on the day of that week's first game. Miss it and the week counts as a loss."],
+    ['Pick visibility', "Other players' selections stay hidden until their selected team's scheduled kickoff. You can always see your own pick, and the commissioner can see all picks. If kickoff is missing, picks are revealed when graded."],
     ['One buyback each', `After your first loss you can buy back in for $${s.buyback_fee}. It returns only the team you lost with — everything you've already won with stays used.`],
     ["Two losses and you're done", 'A loss after your buyback ends your season. No second buyback.'],
     ['Ties', s.tie_counts_as === 'advance' ? 'A tie advances you.' : 'A tie counts as a loss.'],
